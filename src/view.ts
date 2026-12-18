@@ -63,13 +63,13 @@ export default class CalendarView extends ItemView {
     this.registerEvent(
       this.app.vault.on("rename", (file) => {
         if (!(file instanceof TFile)) return;
-        if (this.settings.dateSource === "created") {
+        if (this.settings.dateSource === "property") {
           // A move preserves the TFile even if the cache is briefly unavailable.
           if (
             file.extension !== "md" ||
             this.app.metadataCache.getFileCache(file)
           ) {
-            this.indexCreatedFile(file);
+            this.indexPropertyFile(file);
           }
         } else {
           dailyNotes.reindex();
@@ -80,7 +80,7 @@ export default class CalendarView extends ItemView {
     );
     this.registerEvent(
       this.app.metadataCache.on("changed", (file) => {
-        if (this.settings.dateSource === "created") this.indexCreatedFile(file);
+        if (this.settings.dateSource === "property") this.indexPropertyFile(file);
       })
     );
     this.register(() => window.clearTimeout(this.refreshTimer));
@@ -154,14 +154,14 @@ export default class CalendarView extends ItemView {
       return;
     }
     const notes = dailyNotes.forDate(date);
-    const byCreated = this.settings.dateSource === "created";
-    if (byCreated && notes.length !== 1) return;
+    const byProperty = this.settings.dateSource === "property";
+    if (byProperty && notes.length !== 1) return;
     const note = notes[0];
     this.app.workspace.trigger(
       "link-hover",
       this,
       targetEl,
-      byCreated ? note.path : date.format(getDailyNoteSettings().format),
+      byProperty ? note.path : date.format(getDailyNoteSettings().format),
       note?.path
     );
   }
@@ -232,8 +232,9 @@ export default class CalendarView extends ItemView {
     this.updateActiveFile();
   }
 
-  private indexCreatedFile(file: TFile): void {
-    dailyNotes.byCreated.update(file, fileDay(this.app, file));
+  private indexPropertyFile(file: TFile): void {
+    const day = fileDay(this.app, file, this.settings.dateProperty);
+    dailyNotes.byProperty.update(file, day);
     this.scheduleRefresh();
   }
 
@@ -248,8 +249,8 @@ export default class CalendarView extends ItemView {
 
   private async onFileDeleted(file: TFile): Promise<void> {
     if (!(file instanceof TFile)) return;
-    if (this.settings.dateSource === "created") {
-      dailyNotes.byCreated.update(file, null);
+    if (this.settings.dateSource === "property") {
+      dailyNotes.byProperty.update(file, null);
       this.scheduleRefresh();
     } else if (getDateFromFile(file, "day")) {
       dailyNotes.reindex();
@@ -277,8 +278,8 @@ export default class CalendarView extends ItemView {
       this.calendar &&
       file instanceof TFile
     ) {
-      if (this.settings.dateSource === "created") {
-        this.indexCreatedFile(file);
+      if (this.settings.dateSource === "property") {
+        this.indexPropertyFile(file);
       } else if (getDateFromFile(file, "day")) {
         dailyNotes.reindex();
         this.calendar.tick();
@@ -306,9 +307,7 @@ export default class CalendarView extends ItemView {
 
   public revealActiveNote(file = this.app.workspace.getActiveFile()): void {
     if (!file || !this.calendar) return;
-    const date =
-      dailyDate(file, this.settings.dateSource) ||
-      getDateFromFile(file, "week");
+    const date = dailyDate(file, this.settings) || getDateFromFile(file, "week");
     if (date) this.calendar.$set({ displayedMonth: date });
   }
 
@@ -358,7 +357,7 @@ export default class CalendarView extends ItemView {
     }
     const existingFile = notes[0];
     if (!existingFile) {
-      if (this.settings.dateSource === "created") {
+      if (this.settings.dateSource === "property") {
         this.createNamedNote(date, inNewSplit);
         return;
       }
@@ -378,7 +377,7 @@ export default class CalendarView extends ItemView {
   }
 
   private createNamedNote(date: Moment, inNewSplit: boolean): void {
-    promptForCreatedNote(this.app, date, (file) =>
+    promptForCreatedNote(this.app, date, this.settings.dateProperty, (file) =>
       this.openNote(file, inNewSplit)
     );
   }

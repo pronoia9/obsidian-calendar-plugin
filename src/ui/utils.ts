@@ -38,19 +38,19 @@ export function partition(
 
 export function dailyDate(
   file: TFile,
-  dateSource: ISettings["dateSource"]
+  { dateSource, dateProperty }: ISettings
 ): Moment | null {
-  if (dateSource !== "created") return getDateFromFile(file, "day");
-  const day = fileDay(window.app, file);
+  if (dateSource === "filename") return getDateFromFile(file, "day");
+  const day = fileDay(window.app, file, dateProperty);
   return day ? window.moment(day, "YYYY-MM-DD", true) : null;
 }
 
 export function getDateUIDFromFile(
   file: TFile | null,
-  dateSource: ISettings["dateSource"]
+  settings: ISettings
 ): string {
   if (!file) return null;
-  let date = dailyDate(file, dateSource);
+  let date = dailyDate(file, settings);
   if (date) {
     return getDateUID(date, "day");
   }

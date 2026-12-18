@@ -9,3 +9,35 @@
 .settings-banner h4 {
   margin: 0;
 }
+
+.calendar-created-property .setting-item-control {
+  position: relative;
+}
+
+.calendar-created-property input[type="text"] {
+  padding-inline-end: 2em;
+}
+
+.calendar-created-property .setting-item-control::after {
+  content: "";
+  position: absolute;
+  inset-inline-end: 0.8em;
+  width: 0.42em;
+  height: 0.42em;
+  border-right: 1.5px solid var(--text-muted);
+  border-bottom: 1.5px solid var(--text-muted);
+  transform: translateY(-0.1em) rotate(45deg);
+  pointer-events: none;
+}
+
+.suggestion-item.calendar-created-choice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1em;
+  overflow-wrap: anywhere;
+}
+
+.calendar-created-choice .suggestion-note {
+  flex-shrink: 0;
+}

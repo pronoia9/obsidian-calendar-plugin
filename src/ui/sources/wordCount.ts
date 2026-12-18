@@ -44,7 +44,7 @@ export async function getDotsForDailyNote(
 export const wordCountSource: ICalendarSource = {
   getDailyMetadata: async (date: Moment): Promise<IDayMetadata> => {
     const files = dailyNotes.forDate(date);
-    if (get(settings).dateSource === "created") {
+    if (get(settings).dateSource === "property") {
       return {
         dots: files.slice(0, NUM_MAX_DOTS).map(() => ({
           color: "default",

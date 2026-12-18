@@ -5,9 +5,11 @@ import type { ILocaleOverride, IWeekStartOption } from "obsidian-calendar-ui";
 import { DEFAULT_WEEK_FORMAT, DEFAULT_WORDS_PER_DOT } from "src/constants";
 
 import type CalendarPlugin from "./main";
+import { DatePropertyPicker } from "./ui/datePropertyPicker";
 
 export interface ISettings {
-  dateSource: "filename" | "created";
+  dateSource: "filename" | "property";
+  dateProperty: string;
   wordsPerDot: number;
   weekStart: IWeekStartOption;
   shouldConfirmBeforeCreate: boolean;
@@ -33,6 +35,7 @@ const weekdays = [
 
 export const defaultSettings: ISettings = Object.freeze({
   dateSource: "filename",
+  dateProperty: "created",
   shouldConfirmBeforeCreate: true,
   weekStart: "locale" as IWeekStartOption,
 
@@ -54,13 +57,20 @@ export function appHasPeriodicNotesPluginLoaded(): boolean {
 
 export class CalendarSettingsTab extends PluginSettingTab {
   private plugin: CalendarPlugin;
+  private propertyPicker?: DatePropertyPicker;
 
   constructor(app: App, plugin: CalendarPlugin) {
     super(app, plugin);
     this.plugin = plugin;
   }
 
+  hide(): void {
+    this.propertyPicker?.close();
+    this.propertyPicker = undefined;
+  }
+
   display(): void {
+    this.hide();
     this.containerEl.empty();
 
     if (
@@ -113,32 +123,47 @@ export class CalendarSettingsTab extends PluginSettingTab {
   }
 
   addDateSourceSetting(): void {
-    const { dateSource } = this.plugin.options;
+    const { dateSource, dateProperty } = this.plugin.options;
     new Setting(this.containerEl)
       .setName("Date source")
       .setDesc(
-        dateSource === "created"
-          ? "Show Markdown notes from any folder by their created property. Each solid dot represents one note, up to five. Click a day to open or choose a note."
+        dateSource === "property"
+          ? "Show notes from any folder by the date in a property."
           : "Use the filename format and folder from Daily Notes or Periodic Notes."
       )
       .addDropdown((dropdown) => {
         dropdown
-          .addOption("filename", "Filename (original)")
-          .addOption("created", "Property (created)")
+          .addOption("filename", "Filename")
+          .addOption("property", "Property")
           .setValue(dateSource)
           .onChange(async (value) => {
             await this.plugin.writeOptions(() => ({
-              dateSource: value === "created" ? "created" : "filename",
+              dateSource: value === "property" ? "property" : "filename",
             }));
             this.display();
           });
       });
+
+    if (dateSource === "property") {
+      const setting = new Setting(this.containerEl)
+        .setName("Date property")
+        .setClass("calendar-created-property");
+      setting.addText((field) => {
+        this.propertyPicker = new DatePropertyPicker(
+          this.app,
+          setting,
+          field.inputEl,
+          dateProperty,
+          (name) => this.plugin.writeOptions(() => ({ dateProperty: name }))
+        );
+      });
+    }
   }
 
   addDotThresholdSetting(): void {
     new Setting(this.containerEl)
       .setName(
-        this.plugin.options.dateSource === "created"
+        this.plugin.options.dateSource === "property"
           ? "Weekly words per dot"
           : "Words per dot"
       )
@@ -186,7 +211,7 @@ export class CalendarSettingsTab extends PluginSettingTab {
   addConfirmCreateSetting(): void {
     new Setting(this.containerEl)
       .setName(
-        this.plugin.options.dateSource === "created"
+        this.plugin.options.dateSource === "property"
           ? "Confirm before creating a weekly note"
           : "Confirm before creating new note"
       )

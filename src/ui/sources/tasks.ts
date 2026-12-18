@@ -45,7 +45,7 @@ export async function getDotsForDailyNote(
 export const tasksSource: ICalendarSource = {
   getDailyMetadata: async (date: Moment): Promise<IDayMetadata> => {
     const files = dailyNotes.forDate(date);
-    if (get(settings).dateSource === "created") {
+    if (get(settings).dateSource === "property") {
       // Use cached task markers instead of reading every note on busy days.
       const hasTasks = files.some((file) =>
         window.app.metadataCache

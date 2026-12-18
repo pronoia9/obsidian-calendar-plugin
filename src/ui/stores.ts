@@ -7,7 +7,7 @@ import {
 } from "obsidian-daily-notes-interface";
 import { get, writable } from "svelte/store";
 
-import { CreatedIndex } from "src/io/createdDates";
+import { PropertyIndex } from "src/io/createdDates";
 import { defaultSettings, ISettings } from "src/settings";
 
 import { getDateUIDFromFile } from "./utils";
@@ -15,22 +15,23 @@ import { getDateUIDFromFile } from "./utils";
 function createDailyNotesStore() {
   let hasError = false;
   let byFilename: Record<string, TFile> = {};
-  const byCreated = new CreatedIndex();
+  const byProperty = new PropertyIndex();
   return {
-    byCreated,
+    byProperty,
     forDate(date: Moment): TFile[] {
-      if (get(settings).dateSource === "created")
-        return byCreated.forDate(date);
+      if (get(settings).dateSource === "property")
+        return byProperty.forDate(date);
       const note = getDailyNote(date, byFilename);
       return note ? [note] : [];
     },
     reindex: () => {
-      if (get(settings).dateSource === "created") {
+      const { dateSource, dateProperty } = get(settings);
+      if (dateSource === "property") {
         byFilename = {};
-        byCreated.rebuild(window.app);
+        byProperty.rebuild(window.app, dateProperty);
         return;
       }
-      byCreated.clear();
+      byProperty.clear();
       try {
         byFilename = getAllDailyNotes();
         hasError = false;
@@ -77,7 +78,7 @@ function createSelectedFileStore() {
 
   return {
     setFile: (file: TFile) => {
-      const id = getDateUIDFromFile(file, get(settings).dateSource);
+      const id = getDateUIDFromFile(file, get(settings));
       store.set(id);
     },
     ...store,

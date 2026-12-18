@@ -10,6 +10,8 @@ import {
   TFolder,
 } from "obsidian";
 import { getDailyNoteSettings } from "obsidian-daily-notes-interface";
+import { propertyKey } from "./createdDates";
+import { vaultProperties } from "./dateProperties";
 
 // Calendar 1.5.10 pins API types from before these helpers were exposed.
 declare module "obsidian" {
@@ -25,6 +27,8 @@ function noteContents(
   template: string,
   title: string,
   day: Moment,
+  property: string,
+  dateOnly: boolean,
   format = "YYYY-MM-DD"
 ): string {
   // Use the selected day with the local clock and that day's UTC offset.
@@ -33,7 +37,10 @@ function noteContents(
     month: day.month(),
     date: day.date(),
   });
-  const created = when.clone().locale("en").format("YYYY-MM-DDTHH:mm:ssZ");
+  const dateValue = when
+    .clone()
+    .locale("en")
+    .format(dateOnly ? "YYYY-MM-DD" : "YYYY-MM-DDTHH:mm:ssZ");
   const text = template.replace(
     /{{\s*(title|date|time|yesterday|tomorrow)\s*(?:([+-]\d+)([yqmwdhs]))?\s*(?::(.+?))?}}/gi,
     (_, token, offset, unit, custom) => {
@@ -51,24 +58,24 @@ function noteContents(
 
   // Merge before creating the file, so a bad template never leaves a partial note.
   const info = getFrontMatterInfo(text);
-  if (!info.exists) {
-    if (/^---[ \t]*\r?\n/.test(text)) {
-      throw new Error("Check the daily template for unclosed properties.");
-    }
-    return `---\ncreated: ${created}\n---\n${text}`;
+  if (!info.exists && /^---[ \t]*\r?\n/.test(text)) {
+    throw new Error("Check the daily template for unclosed properties.");
   }
-  const properties = parseYaml(info.frontmatter) ?? {};
+  const properties = info.exists ? parseYaml(info.frontmatter) ?? {} : {};
   if (typeof properties !== "object" || Array.isArray(properties)) {
     throw new Error("The daily template needs a valid block of properties.");
   }
-  const yaml = stringifyYaml({ ...properties, created }).trimEnd();
-  return `---\n${yaml}\n---\n${text.slice(info.contentStart)}`;
+  const key = propertyKey(properties, property) ?? property;
+  const yaml = stringifyYaml({ ...properties, [key]: dateValue }).trimEnd();
+  const body = info.exists ? text.slice(info.contentStart) : text;
+  return `---\n${yaml}\n---\n${body}`;
 }
 
 export async function createNamedNote(
   app: App,
   day: Moment,
-  name: string
+  name: string,
+  property: string
 ): Promise<TFile> {
   const parts = name
     .trim()
@@ -100,12 +107,19 @@ export async function createNamedNote(
     }
     content = await app.vault.cachedRead(file);
   }
-  return app.vault.create(path, noteContents(content, title, day, format));
+  const key = property.toLowerCase();
+  const type = vaultProperties(app).get(key)?.widget;
+  // Obsidian can infer Date from a new ISO date. Keep the original timestamp
+  // behavior for a vault using "created" before its type has been assigned.
+  const dateOnly = type === "date" || (!type && key !== "created");
+  const text = noteContents(content, title, day, property, dateOnly, format);
+  return app.vault.create(path, text);
 }
 
 export function promptForCreatedNote(
   app: App,
   date: Moment,
+  property: string,
   onCreated: (file: TFile) => Promise<void>
 ): void {
   const modal = new Modal(app);
@@ -113,7 +127,7 @@ export function promptForCreatedNote(
   modal.titleEl.setText(`New note for ${date.format("LL")}`);
   const form = modal.contentEl.createEl("form");
   form.createEl("p", {
-    text: "Enter a note name or a path in an existing folder.",
+    text: `Enter a note name or a path in an existing folder. Calendar will set “${property}” to the selected day.`,
   });
   const input = form.createEl("input", {
     type: "text",
@@ -135,7 +149,7 @@ export function promptForCreatedNote(
     submit.disabled = cancel.disabled = input.disabled = true;
     let file: TFile;
     try {
-      file = await createNamedNote(app, date, input.value);
+      file = await createNamedNote(app, date, input.value, property);
     } catch (error) {
       new Notice(error.message || "Unable to create this note.");
       submit.disabled = cancel.disabled = input.disabled = false;

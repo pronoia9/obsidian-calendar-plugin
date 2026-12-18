@@ -2,7 +2,7 @@
   "name": "calendar-created",
   "private": true,
   "version": "1.5.11",
-  "description": "Calendar with filename and created property modes",
+  "description": "Calendar with filename and selectable date property modes",
   "author": "liamcain",
   "main": "main.js",
   "license": "MIT",

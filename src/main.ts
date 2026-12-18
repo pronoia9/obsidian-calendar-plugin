@@ -2,10 +2,12 @@ import type { Moment, WeekSpec } from "moment";
 import { App, Plugin, WorkspaceLeaf } from "obsidian";
 
 import { VIEW_TYPE_CALENDAR } from "./constants";
+import { isPropertyName } from "./io/dateProperties";
 import { settings } from "./ui/stores";
 import {
   appHasPeriodicNotesPluginLoaded,
   CalendarSettingsTab,
+  defaultSettings,
   ISettings,
 } from "./settings";
 import CalendarView from "./view";
@@ -103,7 +105,13 @@ export default class CalendarPlugin extends Plugin {
       return {
         ...old,
         ...(options || {}),
-        dateSource: options?.dateSource === "created" ? "created" : "filename",
+        // Earlier builds stored the name of the fixed property as the mode.
+        dateSource: ["property", "created"].includes(options?.dateSource)
+          ? "property"
+          : "filename",
+        dateProperty: isPropertyName(options?.dateProperty)
+          ? options.dateProperty.trim()
+          : defaultSettings.dateProperty,
       };
     });
 

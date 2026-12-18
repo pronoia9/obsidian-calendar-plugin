@@ -19,7 +19,7 @@ export const streakSource: ICalendarSource = {
     return {
       classes: getStreakClasses(files[0]),
       dataAttributes:
-        get(settings).dateSource === "created"
+        get(settings).dateSource === "property"
           ? {
               title:
                 files.length === 1

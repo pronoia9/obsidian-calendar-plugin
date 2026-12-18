@@ -6,12 +6,18 @@ This fork of [Liam Cain’s Calendar 1.5.10](https://github.com/liamcain/obsidia
 
 Open **Settings → Calendar (Created) → Date source**. Switching is immediate and leaves existing notes untouched.
 
-- **Filename (original)** is the default for a fresh installation. It follows the daily note folder, filename format and template configured in Periodic Notes or Daily Notes.
-- **Property (created)** finds Markdown notes anywhere in the vault by their top-level `created` property. Use a date such as `2026-12-17` or a timestamp such as `2026-12-17T23:30:00-05:00`. The calendar keeps the written day. It skips absent, empty or invalid values, even when the filename contains a date.
+- **Filename** is the default for a fresh installation. It follows the daily note folder, filename format and template configured in Periodic Notes or Daily Notes.
+- **Property** finds Markdown notes anywhere in the vault by a top-level property. The **Date property** field defaults to `created` and remembers your choice when you switch modes. Existing installations using **Property (created)** keep that selection.
+
+Click **Date property** to see the vault’s **Date** and **Date & time** properties. Type to filter, then click a result or use the arrow keys and Enter. To use a new property, type its name and choose **Use “…”**. The count shows how many notes contain the property, including notes where the value is blank. Choosing a property does not change its type in Obsidian.
+
+Use a date such as `2026-12-17` or a timestamp such as `2026-12-17T23:30:00-05:00`. The calendar keeps the written day. It skips absent, empty or invalid values, even when the filename contains a date.
 
 In property mode, click a day to open its note. If several notes match, type part of a title or folder path to filter the list. A solid dot represents one note, up to five dots. The list includes every match. A hollow dot means at least one matching note has an unchecked task.
 
-Click an empty day, or right-click any day and choose **New note for this day**. Enter a title or a path such as `Journal/My first hike` in an existing folder. The daily folder is prefilled. The plugin applies the configured daily template and sets `created` to the selected day with the current local time and that day’s UTC offset. It never overwrites an existing file. This timestamp may differ from the file’s creation time on disk.
+Click an empty day, or right-click any day and choose **New note for this day**. Enter a title or a path such as `Journal/My first hike` in an existing folder. The daily folder is prefilled. Calendar applies the configured daily template and sets the selected property on the new note. It never overwrites an existing file.
+
+**Date** properties and new custom names use the selected day alone. **Date & time** properties also include the local time and that day’s UTC offset. The default `created` property keeps its timestamp behavior unless you set its type to **Date**.
 
 Weekly notes continue to follow their own filename settings in both modes. Both calendars use Obsidian’s shared Moment locale, so use matching language and week-start settings when running them together.
 
