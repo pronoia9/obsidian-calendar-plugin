@@ -20,7 +20,6 @@ declare global {
 
 export default class CalendarPlugin extends Plugin {
   public options: ISettings;
-  private view: CalendarView;
 
   onunload(): void {
     this.app.workspace
@@ -35,22 +34,16 @@ export default class CalendarPlugin extends Plugin {
       })
     );
 
+    await this.loadOptions();
     this.registerView(
       VIEW_TYPE_CALENDAR,
-      (leaf: WorkspaceLeaf) => (this.view = new CalendarView(leaf))
+      (leaf: WorkspaceLeaf) => new CalendarView(leaf)
     );
 
     this.addCommand({
       id: "show-calendar-view",
       name: "Open view",
-      checkCallback: (checking: boolean) => {
-        if (checking) {
-          return (
-            this.app.workspace.getLeavesOfType(VIEW_TYPE_CALENDAR).length === 0
-          );
-        }
-        this.initLeaf();
-      },
+      callback: () => this.showCalendar(),
     });
 
     this.addCommand({
@@ -60,17 +53,21 @@ export default class CalendarPlugin extends Plugin {
         if (checking) {
           return !appHasPeriodicNotesPluginLoaded();
         }
-        this.view.openOrCreateWeeklyNote(window.moment(), false);
+        this.showCalendar().then((view) =>
+          view?.openOrCreateWeeklyNote(window.moment(), false)
+        );
       },
     });
 
     this.addCommand({
       id: "reveal-active-note",
       name: "Reveal active note",
-      callback: () => this.view.revealActiveNote(),
+      callback: async () => {
+        const file = this.app.workspace.getActiveFile();
+        const view = await this.showCalendar();
+        view?.revealActiveNote(file);
+      },
     });
-
-    await this.loadOptions();
 
     this.addSettingTab(new CalendarSettingsTab(this.app, this));
 
@@ -83,13 +80,21 @@ export default class CalendarPlugin extends Plugin {
     }
   }
 
-  initLeaf(): void {
-    if (this.app.workspace.getLeavesOfType(VIEW_TYPE_CALENDAR).length) {
-      return;
-    }
-    this.app.workspace.getRightLeaf(false).setViewState({
-      type: VIEW_TYPE_CALENDAR,
-    });
+  async initLeaf(): Promise<WorkspaceLeaf> {
+    const { workspace } = this.app;
+    const [existing] = workspace.getLeavesOfType(VIEW_TYPE_CALENDAR);
+    if (existing) return existing;
+    const leaf = workspace.getRightLeaf(false);
+    if (leaf) await leaf.setViewState({ type: VIEW_TYPE_CALENDAR });
+    return leaf;
+  }
+
+  // A restored sidebar tab can be deferred until it is revealed.
+  private async showCalendar(): Promise<CalendarView | null> {
+    const leaf = await this.initLeaf();
+    if (!leaf) return null;
+    await this.app.workspace.revealLeaf(leaf);
+    return leaf.view instanceof CalendarView ? leaf.view : null;
   }
 
   async loadOptions(): Promise<void> {
@@ -98,6 +103,7 @@ export default class CalendarPlugin extends Plugin {
       return {
         ...old,
         ...(options || {}),
+        dateSource: options?.dateSource === "created" ? "created" : "filename",
       };
     });
 

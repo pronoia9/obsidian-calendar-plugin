@@ -1,33 +1,48 @@
+import type { Moment } from "moment";
 import type { TFile } from "obsidian";
 import {
   getAllDailyNotes,
   getAllWeeklyNotes,
+  getDailyNote,
 } from "obsidian-daily-notes-interface";
-import { writable } from "svelte/store";
+import { get, writable } from "svelte/store";
 
+import { CreatedIndex } from "src/io/createdDates";
 import { defaultSettings, ISettings } from "src/settings";
 
 import { getDateUIDFromFile } from "./utils";
 
 function createDailyNotesStore() {
   let hasError = false;
-  const store = writable<Record<string, TFile>>(null);
+  let byFilename: Record<string, TFile> = {};
+  const byCreated = new CreatedIndex();
   return {
+    byCreated,
+    forDate(date: Moment): TFile[] {
+      if (get(settings).dateSource === "created")
+        return byCreated.forDate(date);
+      const note = getDailyNote(date, byFilename);
+      return note ? [note] : [];
+    },
     reindex: () => {
+      if (get(settings).dateSource === "created") {
+        byFilename = {};
+        byCreated.rebuild(window.app);
+        return;
+      }
+      byCreated.clear();
       try {
-        const dailyNotes = getAllDailyNotes();
-        store.set(dailyNotes);
+        byFilename = getAllDailyNotes();
         hasError = false;
       } catch (err) {
         if (!hasError) {
           // Avoid error being shown multiple times
           console.log("[Calendar] Failed to find daily notes folder", err);
         }
-        store.set({});
+        byFilename = {};
         hasError = true;
       }
     },
-    ...store,
   };
 }
 
@@ -62,7 +77,7 @@ function createSelectedFileStore() {
 
   return {
     setFile: (file: TFile) => {
-      const id = getDateUIDFromFile(file);
+      const id = getDateUIDFromFile(file, get(settings).dateSource);
       store.set(id);
     },
     ...store,

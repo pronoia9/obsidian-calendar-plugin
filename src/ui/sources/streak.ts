@@ -1,10 +1,10 @@
 import type { Moment } from "moment";
 import type { TFile } from "obsidian";
 import type { ICalendarSource, IDayMetadata } from "obsidian-calendar-ui";
-import { getDailyNote, getWeeklyNote } from "obsidian-daily-notes-interface";
+import { getWeeklyNote } from "obsidian-daily-notes-interface";
 import { get } from "svelte/store";
 
-import { dailyNotes, weeklyNotes } from "../stores";
+import { dailyNotes, settings, weeklyNotes } from "../stores";
 import { classList } from "../utils";
 
 const getStreakClasses = (file: TFile): string[] => {
@@ -15,9 +15,20 @@ const getStreakClasses = (file: TFile): string[] => {
 
 export const streakSource: ICalendarSource = {
   getDailyMetadata: async (date: Moment): Promise<IDayMetadata> => {
-    const file = getDailyNote(date, get(dailyNotes));
+    const files = dailyNotes.forDate(date);
     return {
-      classes: getStreakClasses(file),
+      classes: getStreakClasses(files[0]),
+      dataAttributes:
+        get(settings).dateSource === "created"
+          ? {
+              title:
+                files.length === 1
+                  ? files[0].path
+                  : files.length
+                  ? files.length + " notes"
+                  : "Create a note",
+            }
+          : {},
       dots: [],
     };
   },

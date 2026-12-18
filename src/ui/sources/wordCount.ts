@@ -1,7 +1,7 @@
 import type { Moment } from "moment";
 import type { TFile } from "obsidian";
 import type { ICalendarSource, IDayMetadata, IDot } from "obsidian-calendar-ui";
-import { getDailyNote, getWeeklyNote } from "obsidian-daily-notes-interface";
+import { getWeeklyNote } from "obsidian-daily-notes-interface";
 import { get } from "svelte/store";
 
 import { DEFAULT_WORDS_PER_DOT } from "src/constants";
@@ -43,11 +43,17 @@ export async function getDotsForDailyNote(
 
 export const wordCountSource: ICalendarSource = {
   getDailyMetadata: async (date: Moment): Promise<IDayMetadata> => {
-    const file = getDailyNote(date, get(dailyNotes));
-    const dots = await getDotsForDailyNote(file);
-    return {
-      dots,
-    };
+    const files = dailyNotes.forDate(date);
+    if (get(settings).dateSource === "created") {
+      return {
+        dots: files.slice(0, NUM_MAX_DOTS).map(() => ({
+          color: "default",
+          className: "note",
+          isFilled: true,
+        })),
+      };
+    }
+    return { dots: await getDotsForDailyNote(files[0]) };
   },
 
   getWeeklyMetadata: async (date: Moment): Promise<IDayMetadata> => {

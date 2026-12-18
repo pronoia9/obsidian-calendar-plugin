@@ -1,21 +1,24 @@
 import type { Moment } from "moment";
 import {
-  getDailyNote,
   getDailyNoteSettings,
   getDateFromFile,
   getWeeklyNote,
   getWeeklyNoteSettings,
 } from "obsidian-daily-notes-interface";
-import { FileView, TFile, ItemView, WorkspaceLeaf } from "obsidian";
+import { Menu, TFile, ItemView, WorkspaceLeaf } from "obsidian";
 import { get } from "svelte/store";
 
 import { TRIGGER_ON_OPEN, VIEW_TYPE_CALENDAR } from "src/constants";
+import { fileDay } from "src/io/createdDates";
+import { promptForCreatedNote } from "src/io/createdNote";
 import { tryToCreateDailyNote } from "src/io/dailyNotes";
 import { tryToCreateWeeklyNote } from "src/io/weeklyNotes";
 import type { ISettings } from "src/settings";
 
 import Calendar from "./ui/Calendar.svelte";
 import { showFileMenu } from "./ui/fileMenu";
+import { NotePicker } from "./ui/notePicker";
+import { dailyDate } from "./ui/utils";
 import { activeFile, dailyNotes, weeklyNotes, settings } from "./ui/stores";
 import {
   customTagsSource,
@@ -27,6 +30,7 @@ import {
 export default class CalendarView extends ItemView {
   private calendar: Calendar;
   private settings: ISettings;
+  private refreshTimer: number;
 
   constructor(leaf: WorkspaceLeaf) {
     super(leaf);
@@ -56,17 +60,42 @@ export default class CalendarView extends ItemView {
     this.registerEvent(this.app.vault.on("create", this.onFileCreated));
     this.registerEvent(this.app.vault.on("delete", this.onFileDeleted));
     this.registerEvent(this.app.vault.on("modify", this.onFileModified));
+    this.registerEvent(
+      this.app.vault.on("rename", (file) => {
+        if (!(file instanceof TFile)) return;
+        if (this.settings.dateSource === "created") {
+          // A move preserves the TFile even if the cache is briefly unavailable.
+          if (
+            file.extension !== "md" ||
+            this.app.metadataCache.getFileCache(file)
+          ) {
+            this.indexCreatedFile(file);
+          }
+        } else {
+          dailyNotes.reindex();
+        }
+        if (this.settings.showWeeklyNote) weeklyNotes.reindex();
+        this.scheduleRefresh();
+      })
+    );
+    this.registerEvent(
+      this.app.metadataCache.on("changed", (file) => {
+        if (this.settings.dateSource === "created") this.indexCreatedFile(file);
+      })
+    );
+    this.register(() => window.clearTimeout(this.refreshTimer));
     this.registerEvent(this.app.workspace.on("file-open", this.onFileOpen));
 
-    this.settings = null;
-    settings.subscribe((val) => {
-      this.settings = val;
+    this.register(
+      settings.subscribe((val) => {
+        this.settings = val;
 
-      // Refresh the calendar if settings change
-      if (this.calendar) {
-        this.calendar.tick();
-      }
-    });
+        // Refresh the calendar if settings change
+        if (this.calendar) {
+          this.updateActiveFile();
+        }
+      })
+    );
   }
 
   getViewType(): string {
@@ -74,7 +103,7 @@ export default class CalendarView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Calendar";
+    return "Calendar (Created)";
   }
 
   getIcon(): string {
@@ -84,6 +113,7 @@ export default class CalendarView extends ItemView {
   onClose(): Promise<void> {
     if (this.calendar) {
       this.calendar.$destroy();
+      this.calendar = null;
     }
     return Promise.resolve();
   }
@@ -112,6 +142,7 @@ export default class CalendarView extends ItemView {
         sources,
       },
     });
+    activeFile.setFile(this.app.workspace.getActiveFile());
   }
 
   onHoverDay(
@@ -122,13 +153,15 @@ export default class CalendarView extends ItemView {
     if (!isMetaPressed) {
       return;
     }
-    const { format } = getDailyNoteSettings();
-    const note = getDailyNote(date, get(dailyNotes));
+    const notes = dailyNotes.forDate(date);
+    const byCreated = this.settings.dateSource === "created";
+    if (byCreated && notes.length !== 1) return;
+    const note = notes[0];
     this.app.workspace.trigger(
       "link-hover",
       this,
       targetEl,
-      date.format(format),
+      byCreated ? note.path : date.format(getDailyNoteSettings().format),
       note?.path
     );
   }
@@ -153,15 +186,32 @@ export default class CalendarView extends ItemView {
   }
 
   private onContextMenuDay(date: Moment, event: MouseEvent): void {
-    const note = getDailyNote(date, get(dailyNotes));
-    if (!note) {
-      // If no file exists for a given day, show nothing.
+    const notes = dailyNotes.forDate(date);
+    const position = { x: event.pageX, y: event.pageY };
+    if (this.settings.dateSource === "filename") {
+      if (notes.length) showFileMenu(this.app, notes[0], position);
       return;
     }
-    showFileMenu(this.app, note, {
-      x: event.pageX,
-      y: event.pageY,
-    });
+    event.preventDefault();
+    const create = () => this.createNamedNote(date, false);
+    if (notes.length === 1) {
+      showFileMenu(this.app, notes[0], position, create);
+      return;
+    }
+    const menu = new Menu(this.app);
+    menu.addItem((item) =>
+      item.setTitle("New note for this day").setIcon("plus").onClick(create)
+    );
+    if (notes.length > 1) {
+      menu.addItem((item) =>
+        item.setTitle("Choose a note for file actions…").onClick(() => {
+          new NotePicker(this.app, date, notes, (file) =>
+            showFileMenu(this.app, file, position)
+          ).open();
+        })
+      );
+    }
+    menu.showAtPosition(position);
   }
 
   private onContextMenuWeek(date: Moment, event: MouseEvent): void {
@@ -178,35 +228,62 @@ export default class CalendarView extends ItemView {
 
   private onNoteSettingsUpdate(): void {
     dailyNotes.reindex();
-    weeklyNotes.reindex();
+    if (this.settings.showWeeklyNote) weeklyNotes.reindex();
     this.updateActiveFile();
   }
 
+  private indexCreatedFile(file: TFile): void {
+    dailyNotes.byCreated.update(file, fileDay(this.app, file));
+    this.scheduleRefresh();
+  }
+
+  private scheduleRefresh(): void {
+    // A sync or initial vault index can deliver thousands of change events.
+    if (this.refreshTimer != null) return;
+    this.refreshTimer = window.setTimeout(() => {
+      this.refreshTimer = null;
+      this.updateActiveFile();
+    }, 100);
+  }
+
   private async onFileDeleted(file: TFile): Promise<void> {
-    if (getDateFromFile(file, "day")) {
+    if (!(file instanceof TFile)) return;
+    if (this.settings.dateSource === "created") {
+      dailyNotes.byCreated.update(file, null);
+      this.scheduleRefresh();
+    } else if (getDateFromFile(file, "day")) {
       dailyNotes.reindex();
       this.updateActiveFile();
     }
-    if (getDateFromFile(file, "week")) {
+    if (this.settings.showWeeklyNote && getDateFromFile(file, "week")) {
       weeklyNotes.reindex();
       this.updateActiveFile();
     }
   }
 
   private async onFileModified(file: TFile): Promise<void> {
-    const date = getDateFromFile(file, "day") || getDateFromFile(file, "week");
+    const date =
+      (this.settings.dateSource === "filename" &&
+        getDateFromFile(file, "day")) ||
+      (this.settings.showWeeklyNote && getDateFromFile(file, "week"));
     if (date && this.calendar) {
       this.calendar.tick();
     }
   }
 
   private onFileCreated(file: TFile): void {
-    if (this.app.workspace.layoutReady && this.calendar) {
-      if (getDateFromFile(file, "day")) {
+    if (
+      this.app.workspace.layoutReady &&
+      this.calendar &&
+      file instanceof TFile
+    ) {
+      if (this.settings.dateSource === "created") {
+        this.indexCreatedFile(file);
+      } else if (getDateFromFile(file, "day")) {
         dailyNotes.reindex();
         this.calendar.tick();
       }
-      if (getDateFromFile(file, "week")) {
+      if (this.settings.showWeeklyNote && getDateFromFile(file, "week")) {
         weeklyNotes.reindex();
         this.calendar.tick();
       }
@@ -220,39 +297,19 @@ export default class CalendarView extends ItemView {
   }
 
   private updateActiveFile(): void {
-    const { view } = this.app.workspace.activeLeaf;
-
-    let file = null;
-    if (view instanceof FileView) {
-      file = view.file;
-    }
-    activeFile.setFile(file);
+    activeFile.setFile(this.app.workspace.getActiveFile());
 
     if (this.calendar) {
       this.calendar.tick();
     }
   }
 
-  public revealActiveNote(): void {
-    const { moment } = window;
-    const { activeLeaf } = this.app.workspace;
-
-    if (activeLeaf.view instanceof FileView) {
-      // Check to see if the active note is a daily-note
-      let date = getDateFromFile(activeLeaf.view.file, "day");
-      if (date) {
-        this.calendar.$set({ displayedMonth: date });
-        return;
-      }
-
-      // Check to see if the active note is a weekly-note
-      const { format } = getWeeklyNoteSettings();
-      date = moment(activeLeaf.view.file.basename, format, true);
-      if (date.isValid()) {
-        this.calendar.$set({ displayedMonth: date });
-        return;
-      }
-    }
+  public revealActiveNote(file = this.app.workspace.getActiveFile()): void {
+    if (!file || !this.calendar) return;
+    const date =
+      dailyDate(file, this.settings.dateSource) ||
+      getDateFromFile(file, "week");
+    if (date) this.calendar.$set({ displayedMonth: date });
   }
 
   async openOrCreateWeeklyNote(
@@ -263,13 +320,19 @@ export default class CalendarView extends ItemView {
 
     const startOfWeek = date.clone().startOf("week");
 
+    if (!this.settings.showWeeklyNote) weeklyNotes.reindex();
     const existingFile = getWeeklyNote(date, get(weeklyNotes));
 
     if (!existingFile) {
       // File doesn't exist
-      tryToCreateWeeklyNote(startOfWeek, inNewSplit, this.settings, (file) => {
-        activeFile.setFile(file);
-      });
+      await tryToCreateWeeklyNote(
+        startOfWeek,
+        inNewSplit,
+        this.settings,
+        (file) => {
+          activeFile.setFile(file);
+        }
+      );
       return;
     }
 
@@ -286,11 +349,21 @@ export default class CalendarView extends ItemView {
     date: Moment,
     inNewSplit: boolean
   ): Promise<void> {
-    const { workspace } = this.app;
-    const existingFile = getDailyNote(date, get(dailyNotes));
+    const notes = dailyNotes.forDate(date);
+    if (notes.length > 1) {
+      new NotePicker(this.app, date, notes, (file, split) =>
+        this.openNote(file, inNewSplit || split)
+      ).open();
+      return;
+    }
+    const existingFile = notes[0];
     if (!existingFile) {
+      if (this.settings.dateSource === "created") {
+        this.createNamedNote(date, inNewSplit);
+        return;
+      }
       // File doesn't exist
-      tryToCreateDailyNote(
+      await tryToCreateDailyNote(
         date,
         inNewSplit,
         this.settings,
@@ -301,6 +374,20 @@ export default class CalendarView extends ItemView {
       return;
     }
 
+    await this.openNote(existingFile, inNewSplit);
+  }
+
+  private createNamedNote(date: Moment, inNewSplit: boolean): void {
+    promptForCreatedNote(this.app, date, (file) =>
+      this.openNote(file, inNewSplit)
+    );
+  }
+
+  private async openNote(
+    existingFile: TFile,
+    inNewSplit: boolean
+  ): Promise<void> {
+    const { workspace } = this.app;
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const mode = (this.app.vault as any).getConfig("defaultViewMode");
     const leaf = inNewSplit

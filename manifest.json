@@ -1,11 +1,11 @@
 {
-  "id": "calendar",
-  "name": "Calendar",
-  "description": "Calendar view of your daily notes",
-  "version": "1.5.10",
-  "author": "Liam Cain",
-  "authorUrl": "https://github.com/liamcain/",
+  "id": "calendar-created",
+  "name": "Calendar (Created)",
+  "description": "Browse notes by daily note filename or by the created property.",
+  "version": "1.5.11",
+  "author": "Liam Cain (original), pronoia9 (fork)",
+  "authorUrl": "https://github.com/pronoia9/obsidian-calendar-plugin",
   "fundingUrl": "https://www.buymeacoffee.com/liamcain",
   "isDesktopOnly": false,
-  "minAppVersion": "0.9.11"
+  "minAppVersion": "1.5.7"
 }

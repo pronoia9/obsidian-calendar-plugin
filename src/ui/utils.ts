@@ -1,5 +1,8 @@
+import type { Moment } from "moment";
 import type { TFile } from "obsidian";
 import { getDateFromFile, getDateUID } from "obsidian-daily-notes-interface";
+import { fileDay } from "src/io/createdDates";
+import type { ISettings } from "src/settings";
 
 export const classList = (obj: Record<string, boolean>): string[] => {
   return Object.entries(obj)
@@ -33,19 +36,21 @@ export function partition(
   return [pass, fail];
 }
 
-/**
- * Lookup the dateUID for a given file. It compares the filename
- * to the daily and weekly note formats to find a match.
- *
- * @param file
- */
-export function getDateUIDFromFile(file: TFile | null): string {
-  if (!file) {
-    return null;
-  }
+export function dailyDate(
+  file: TFile,
+  dateSource: ISettings["dateSource"]
+): Moment | null {
+  if (dateSource !== "created") return getDateFromFile(file, "day");
+  const day = fileDay(window.app, file);
+  return day ? window.moment(day, "YYYY-MM-DD", true) : null;
+}
 
-  // TODO: I'm not checking the path!
-  let date = getDateFromFile(file, "day");
+export function getDateUIDFromFile(
+  file: TFile | null,
+  dateSource: ISettings["dateSource"]
+): string {
+  if (!file) return null;
+  let date = dailyDate(file, dateSource);
   if (date) {
     return getDateUID(date, "day");
   }

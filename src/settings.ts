@@ -7,6 +7,7 @@ import { DEFAULT_WEEK_FORMAT, DEFAULT_WORDS_PER_DOT } from "src/constants";
 import type CalendarPlugin from "./main";
 
 export interface ISettings {
+  dateSource: "filename" | "created";
   wordsPerDot: number;
   weekStart: IWeekStartOption;
   shouldConfirmBeforeCreate: boolean;
@@ -30,7 +31,8 @@ const weekdays = [
   "saturday",
 ];
 
-export const defaultSettings = Object.freeze({
+export const defaultSettings: ISettings = Object.freeze({
+  dateSource: "filename",
   shouldConfirmBeforeCreate: true,
   weekStart: "locale" as IWeekStartOption,
 
@@ -61,15 +63,17 @@ export class CalendarSettingsTab extends PluginSettingTab {
   display(): void {
     this.containerEl.empty();
 
-    if (!appHasDailyNotesPluginLoaded()) {
+    if (
+      this.plugin.options.dateSource === "filename" &&
+      !appHasDailyNotesPluginLoaded()
+    ) {
       this.containerEl.createDiv("settings-banner", (banner) => {
         banner.createEl("h3", {
           text: "⚠️ Daily Notes plugin not enabled",
         });
         banner.createEl("p", {
           cls: "setting-item-description",
-          text:
-            "The calendar is best used in conjunction with either the Daily Notes plugin or the Periodic Notes plugin (available in the Community Plugins catalog).",
+          text: "The calendar is best used in conjunction with either the Daily Notes plugin or the Periodic Notes plugin (available in the Community Plugins catalog).",
         });
       });
     }
@@ -77,9 +81,13 @@ export class CalendarSettingsTab extends PluginSettingTab {
     this.containerEl.createEl("h3", {
       text: "General Settings",
     });
-    this.addDotThresholdSetting();
+    this.addDateSourceSetting();
+    const showDailySettings =
+      this.plugin.options.dateSource === "filename" ||
+      this.plugin.options.showWeeklyNote;
+    if (showDailySettings) this.addDotThresholdSetting();
     this.addWeekStartSetting();
-    this.addConfirmCreateSetting();
+    if (showDailySettings) this.addConfirmCreateSetting();
     this.addShowWeeklyNoteSetting();
 
     if (
@@ -91,8 +99,7 @@ export class CalendarSettingsTab extends PluginSettingTab {
       });
       this.containerEl.createEl("p", {
         cls: "setting-item-description",
-        text:
-          "Note: Weekly Note settings are moving. You are encouraged to install the 'Periodic Notes' plugin to keep the functionality in the future.",
+        text: "Note: Weekly Note settings are moving. You are encouraged to install the 'Periodic Notes' plugin to keep the functionality in the future.",
       });
       this.addWeeklyNoteFormatSetting();
       this.addWeeklyNoteTemplateSetting();
@@ -105,9 +112,36 @@ export class CalendarSettingsTab extends PluginSettingTab {
     this.addLocaleOverrideSetting();
   }
 
+  addDateSourceSetting(): void {
+    const { dateSource } = this.plugin.options;
+    new Setting(this.containerEl)
+      .setName("Date source")
+      .setDesc(
+        dateSource === "created"
+          ? "Show Markdown notes from any folder by their created property. Each solid dot represents one note, up to five. Click a day to open or choose a note."
+          : "Use the filename format and folder from Daily Notes or Periodic Notes."
+      )
+      .addDropdown((dropdown) => {
+        dropdown
+          .addOption("filename", "Filename (original)")
+          .addOption("created", "Property (created)")
+          .setValue(dateSource)
+          .onChange(async (value) => {
+            await this.plugin.writeOptions(() => ({
+              dateSource: value === "created" ? "created" : "filename",
+            }));
+            this.display();
+          });
+      });
+  }
+
   addDotThresholdSetting(): void {
     new Setting(this.containerEl)
-      .setName("Words per dot")
+      .setName(
+        this.plugin.options.dateSource === "created"
+          ? "Weekly words per dot"
+          : "Words per dot"
+      )
       .setDesc("How many words should be represented by a single dot?")
       .addText((textfield) => {
         textfield.setPlaceholder(String(DEFAULT_WORDS_PER_DOT));
@@ -125,7 +159,9 @@ export class CalendarSettingsTab extends PluginSettingTab {
     const { moment } = window;
 
     const localizedWeekdays = moment.weekdays();
-    const localeWeekStartNum = window._bundledLocaleWeekSpec.dow;
+    const localeWeekStartNum =
+      window._bundledLocaleWeekSpec?.dow ??
+      moment.localeData().firstDayOfWeek();
     const localeWeekStart = moment.weekdays()[localeWeekStartNum];
 
     new Setting(this.containerEl)
@@ -149,7 +185,11 @@ export class CalendarSettingsTab extends PluginSettingTab {
 
   addConfirmCreateSetting(): void {
     new Setting(this.containerEl)
-      .setName("Confirm before creating new note")
+      .setName(
+        this.plugin.options.dateSource === "created"
+          ? "Confirm before creating a weekly note"
+          : "Confirm before creating new note"
+      )
       .setDesc("Show a confirmation modal before creating a new note")
       .addToggle((toggle) => {
         toggle.setValue(this.plugin.options.shouldConfirmBeforeCreate);

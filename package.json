@@ -1,7 +1,8 @@
 {
-  "name": "calendar",
-  "version": "1.5.10",
-  "description": "Calendar view of your daily notes",
+  "name": "calendar-created",
+  "private": true,
+  "version": "1.5.11",
+  "description": "Calendar with filename and created property modes",
   "author": "liamcain",
   "main": "main.js",
   "license": "MIT",
