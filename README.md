@@ -1,10 +1,10 @@
-# Calendar (Created)
+# Calendar (WIP)
 
 This fork of [Liam Cain’s Calendar 1.5.10](https://github.com/liamcain/obsidian-calendar-plugin/tree/1.5.10) keeps the original sidebar and adds a date source setting. It has its own plugin ID, settings and view. You can keep Calendar installed.
 
 ## Choose a date source
 
-Open **Settings → Calendar (Created) → Date source**. Switching is immediate and leaves existing notes untouched.
+Open **Settings → Calendar (WIP) → Date source**. Switching is immediate and leaves existing notes untouched.
 
 - **Filename** is the default for a fresh installation. It follows the daily note folder, filename format and template configured in Periodic Notes or Daily Notes.
 - **Property** finds Markdown notes anywhere in the vault by a top-level property. The **Date property** field defaults to `created` and remembers your choice when you switch modes. Existing installations using **Property (created)** keep that selection.
@@ -98,7 +98,7 @@ yarn install --frozen-lockfile --ignore-scripts
 npm run build
 ```
 
-Copy `main.js`, `styles.css`, `manifest.json` and `LICENSE` to `<vault>/.obsidian/plugins/calendar-created/`. Leave any existing `data.json` there to preserve preferences. Refresh the installed plugins list and enable **Calendar (Created)**. To update, rebuild, replace those four files, and reload this plugin.
+Copy `main.js`, `styles.css`, `manifest.json` and `LICENSE` to `<vault>/.obsidian/plugins/calendar-created/`. Leave any existing `data.json` there to preserve preferences. Refresh the installed plugins list and enable **Calendar (WIP)**. To update, rebuild, replace those four files, and reload this plugin.
 
 ## FAQ
 
@@ -124,7 +124,7 @@ Just like other sidebar views (e.g. Backlinks, Outline), the calendar view can b
 
 ### I accidentally closed the calendar. How do I reopen it?
 
-If you close the calendar widget (right-clicking on the panel nav and clicking close), you can always reopen the view from the Command Palette. Just search for `Calendar (Created): Open view`.
+If you close the calendar widget (right-clicking on the panel nav and clicking close), you can always reopen the view from the Command Palette. Just search for `Calendar (WIP): Open view`.
 
 ![how-to-reopen](./images/how-to-reopen.png)
 
@@ -138,7 +138,7 @@ If you want the weekly note format to include a word (e.g. "Week 21 of Year 2020
 
 ### I don't like showing the week numbers but I still want to use weekly notes. Can I still use them?
 
-You can open the current weekly note from the command palette by searching `Calendar (Created): Open Weekly Note`. This will open the weekly note for the current week.
+You can open the current weekly note from the command palette by searching `Calendar (WIP): Open Weekly Note`. This will open the weekly note for the current week.
 
 To configure the `format`, `folder`, and `template`, you will temporarily need to toggle on "Show weekly numbers" in the settings, but if you toggle it back off, your settings will persist.
 
@@ -176,7 +176,7 @@ If you `Ctrl/Command`-Click on a note in your calendar, it will open daily note 
 
 ### Reveal open note on calendar
 
-If you open a note from a different month, you might want to see it on the calendar view. To do so, you can run the command `Calendar (Created): Reveal active note` from the command palette.
+If you open a note from a different month, you might want to see it on the calendar view. To do so, you can run the command `Calendar (WIP): Reveal active note` from the command palette.
 
 ### Add custom styling for weekends
 
@@ -196,7 +196,7 @@ If you are currently using weekly notes within the Calendar plugin, the new Peri
 
 ### Usage
 
-You can open **weekly notes** in 2 ways: searching `Calendar (Created): Open Weekly Note` in the command palette or by clicking on the week number. Weekly notes can be configured from the Calendar settings. There are 3 settings:
+You can open **weekly notes** in 2 ways: searching `Calendar (WIP): Open Weekly Note` in the command palette or by clicking on the week number. Weekly notes can be configured from the Calendar settings. There are 3 settings:
 
 - **Folder:** The folder that your weekly notes go into. It can be the same or different from your daily notes. By default they are placed in your vault root.
 - **Template:** Configure a template for weekly notes. Weekly notes have slightly different template tags than daily notes. See here for the list of supported [weekly note template tags](#template-tags).

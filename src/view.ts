@@ -103,7 +103,7 @@ export default class CalendarView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "Calendar (Created)";
+    return "Calendar (WIP)";
   }
 
   getIcon(): string {
